@@ -84,6 +84,8 @@ type
     procedure ExecuteStatement(const Statement: string);
     function Run(const ProcName: string; const Params: array of Variant): Variant;
     procedure Reset;
+    /// The module's procedures and global variables as a late-bound object (ScriptControl.CodeObject)
+    function CodeObject: IDispatch;
     property Name: string read GetName;
     property Procedures: TArray<TVBSProcedureInfo> read GetProcedures;
   end;
@@ -194,6 +196,50 @@ type
   end;
 
 implementation
+
+type
+  TVBSCodeObject = class(TVBSNativeObject)
+  private
+    FRef: TVBSModuleRef;
+    FModule: TVBSModule;
+  protected
+    function CallMember(const Name: string; Kind: TMemberKind; const Args: array of Variant): Variant; override;
+    function GetTypeName: string; override;
+  public
+    constructor Create(ARef: TVBSModuleRef; AModule: TVBSModule);
+  end;
+
+constructor TVBSCodeObject.Create(ARef: TVBSModuleRef; AModule: TVBSModule);
+begin
+  inherited Create;
+  FRef := ARef;
+  FModule := AModule;
+end;
+
+function TVBSCodeObject.GetTypeName: string;
+begin
+  Result := 'CodeObject';
+end;
+
+function TVBSCodeObject.CallMember(const Name: string; Kind: TMemberKind;
+  const Args: array of Variant): Variant;
+var
+  Key: string;
+  B: TVBSVar;
+begin
+  Key := UpperCase(Name);
+  if FModule.Procs.ContainsKey(Key) and (Kind = mkGet) then
+    Exit(FRef.Run(Name, Args));
+  if FModule.Globals.Vars.TryGetValue(Key, B) then
+  begin
+    if Kind = mkGet then
+      Exit(B.Value);
+    B.Value := Args[High(Args)];
+    VarClear(Result);
+    Exit;
+  end;
+  MemberNotFound(Name);
+end;
 
 { ===== TVBSError ===== }
 
@@ -323,6 +369,11 @@ end;
 procedure TVBSModuleRef.Reset;
 begin
   FModule.Reset;
+end;
+
+function TVBSModuleRef.CodeObject: IDispatch;
+begin
+  Result := TVBSCodeObject.Create(Self, FModule);
 end;
 
 { ===== TVBSModules ===== }

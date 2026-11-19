@@ -47,6 +47,27 @@ Extras: `AddValue`, `RegisterProgID` (your own `CreateObject("My.Thing")` classe
 `MaxCallDepth`, `Arguments` (`WScript.Arguments`), `ExitCode` (`WScript.Quit`) and the events
 `OnEcho` (`WScript.Echo`/`StdOut`), `OnMsgBox`, `OnInputBox`.
 
+## Drop-in for MSScriptControl_TLB
+
+Code written against the unit generated from `msscript.ocx` only needs another unit name:
+
+```pascal
+uses VBS.ScriptControl;   // was: MSScriptControl_TLB
+
+SC := TScriptControl.Create(nil);
+SC.Language := 'VBScript';
+SC.AddObject('App', MyAutoObject, False);
+SC.AddCode('Function Add(a, b) : Add = a + b : End Function');
+V := SC.Eval('Add(1, 2)');
+```
+
+`TScriptControl`, `Run(Name, var Parameters: PSafeArray)`, `Error`, `Modules`, `Procedures`,
+`CodeObject`, `OnError`/`OnTimeout` and the `IScript*` interfaces have the signatures of the
+generated unit. Script errors are raised as `EOleException` with `ErrorCode = $800A0000 + number`.
+`TScriptControl` is a `TComponent` (create it in code, it cannot be dropped on a form); the
+`TOleServer` proxies and `Co*` classes are not provided. `TVBSEngine` stays available as
+`SC.Engine` for the extras. `tests/compattest.dpr` exercises this unit.
+
 ## Language support
 
 Everything people actually write in `.vbs` files: `Dim/ReDim [Preserve]/Const/Erase`,
