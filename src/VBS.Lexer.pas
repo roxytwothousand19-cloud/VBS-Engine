@@ -51,6 +51,27 @@ begin
   Result := IsDigit(C) or ((C >= 'a') and (C <= 'f')) or ((C >= 'A') and (C <= 'F'));
 end;
 
+// True when Src[P] = '&' starts a complete &H../&O.. literal: the digits
+// (optionally followed by a trailing '&') are not followed by more identifier
+// characters. Used after an operand, where '&' could also be concatenation
+// with an identifier such as "s &Hello" or "s &HDCount".
+function IsWholeRadixLiteral(const Src: string; P, N: Integer): Boolean;
+var
+  Q: Integer;
+  Hex: Boolean;
+begin
+  Result := False;
+  if (P + 2 > N) or (Src[P] <> '&') then Exit;
+  Hex := UpCase(Src[P + 1]) = 'H';
+  if not Hex and (UpCase(Src[P + 1]) <> 'O') then Exit;
+  Q := P + 2;
+  while (Q <= N) and (Hex and IsHexDigit(Src[Q]) or not Hex and (Src[Q] >= '0') and (Src[Q] <= '7')) do
+    Inc(Q);
+  if Q = P + 2 then Exit;
+  if (Q <= N) and (Src[Q] = '&') then Inc(Q);
+  Result := (Q > N) or not IsIdentChar(Src[Q]);
+end;
+
 function Tokenize(const Src: string): TTokens;
 var
   Toks: TTokens;
@@ -294,8 +315,9 @@ begin
         ReadNumber;
       Continue;
     end;
-    if (C = '&') and (P < N) and (UpCase(Src[P + 1]) in ['H', 'O']) and not PrevOperand and
-       (P + 2 <= N) and IsHexDigit(Src[P + 2]) then
+    if (C = '&') and (P < N) and (UpCase(Src[P + 1]) in ['H', 'O']) and
+       (P + 2 <= N) and IsHexDigit(Src[P + 2]) and
+       (not PrevOperand or IsWholeRadixLiteral(Src, P, N)) then
     begin
       ReadNumber;
       Continue;
